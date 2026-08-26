@@ -23,6 +23,10 @@ import {
   Heart,
   QrCode,
   Share2,
+  Cloud,
+  KeyRound,
+  RefreshCw,
+  Smartphone,
 } from 'lucide-react';
 import { AppSettings, CategoryId, EmotionCategory, EmotionItem, ResponseRecord, Session } from '../types';
 import {
@@ -37,6 +41,10 @@ import {
   resetResponsesToSample,
   syncAllResponsesToWebhook,
   sendToGoogleSheetWebhook,
+  getProjectKey,
+  setProjectKey,
+  syncWithServer,
+  pushFullStateToServer,
 } from '../utils/storage';
 
 interface AdminDashboardProps {
@@ -91,6 +99,63 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Report Copy State
   const [copiedReport, setCopiedReport] = useState(false);
   const [copiedGasCode, setCopiedGasCode] = useState(false);
+
+  // Project Key & Real-time Cloud Sync States
+  const [projectKeyInput, setProjectKeyInput] = useState(getProjectKey());
+  const [projectKeySaved, setProjectKeySaved] = useState(false);
+  const [isCloudSyncing, setIsCloudSyncing] = useState(false);
+  const [cloudSyncMsg, setCloudSyncMsg] = useState<string | null>(null);
+
+  const handleApplyProjectKey = async () => {
+    const clean = (projectKeyInput || 'DEFAULT').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
+    if (!clean) return;
+    setIsCloudSyncing(true);
+    setCloudSyncMsg('클라우드 서버와 프로젝트 키 동기화 중...');
+    try {
+      setProjectKey(clean);
+      const res = await syncWithServer(clean);
+      await pushFullStateToServer(clean);
+      setProjectKeySaved(true);
+      setCloudSyncMsg(`✅ [${clean}] 프로젝트 키 적용 및 동기화 완료! (${res.count}개 응답 수신)`);
+      setTimeout(() => setProjectKeySaved(false), 3000);
+    } catch (e) {
+      setCloudSyncMsg(`❌ 동기화 오류: ${String(e)}`);
+    } finally {
+      setIsCloudSyncing(false);
+    }
+  };
+
+  const handleForcePullServer = async () => {
+    setIsCloudSyncing(true);
+    setCloudSyncMsg('서버에서 최신 데이터를 가져오는 중...');
+    try {
+      const res = await syncWithServer();
+      setCloudSyncMsg(`✅ 서버 동기화 완료! (총 ${res.count}개 응답)`);
+    } catch (e) {
+      setCloudSyncMsg(`❌ 가져오기 실패: ${String(e)}`);
+    } finally {
+      setIsCloudSyncing(false);
+      setTimeout(() => setCloudSyncMsg(null), 4000);
+    }
+  };
+
+  const handleForcePushServer = async () => {
+    setIsCloudSyncing(true);
+    setCloudSyncMsg('이 기기의 데이터를 서버에 강제 전송하는 중...');
+    try {
+      const ok = await pushFullStateToServer();
+      if (ok) {
+        setCloudSyncMsg('✅ 현재 기기의 모든 세션 및 응답이 서버에 백업되었습니다.');
+      } else {
+        setCloudSyncMsg('❌ 서버 저장 실패 (서버 연결 확인 필요)');
+      }
+    } catch (e) {
+      setCloudSyncMsg(`❌ 전송 실패: ${String(e)}`);
+    } finally {
+      setIsCloudSyncing(false);
+      setTimeout(() => setCloudSyncMsg(null), 4000);
+    }
+  };
 
   // Webhook settings
   const [webhookInput, setWebhookInput] = useState(appSettings.googleSheetWebhookUrl || '');
@@ -501,8 +566,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               : 'text-[#8E8B82] hover:text-[#4A453E]'
           }`}
         >
-          <Zap className="w-4 h-4" />
-          <span>구글 시트 & GAS 연동</span>
+          <Cloud className="w-4 h-4" />
+          <span>기기 동기화 (Project Key) & 구글 시트</span>
         </button>
       </div>
 
@@ -1363,17 +1428,145 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* TAB 5: GOOGLE APPS SCRIPT & SHEETS WEBHOOK (PRD Backend) */}
+      {/* TAB 5: MULTI-DEVICE CLOUD SYNC (PROJECT KEY) & GOOGLE SHEETS */}
       {activeTab === 'sheets' && (
         <div className="space-y-6">
-          {/* Integration Setup Box */}
+          {/* SECTION 1: Project Key Multi-Device Real-time Sync */}
+          <div className="bg-white rounded-[32px] p-6 sm:p-8 border border-[#E8E4D9] shadow-sm space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[#E8E4D9]">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#5A5A40] text-white flex items-center justify-center shadow-sm shrink-0">
+                  <Cloud className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-lg font-bold text-[#4A453E]">어느 기기에서나 실시간 동기화 (Project Key)</h3>
+                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
+                      <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
+                      <span>실시간 클라우드 연결됨</span>
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#8E8B82] mt-1">
+                    동일한 <strong>프로젝트 키</strong>를 입력한 모든 스마트폰, 태블릿, PC에서 최신의 출석부 명단과 응답이 실시간으로 동기화됩니다.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Project Key Controls */}
+            <div className="p-5 bg-[#F5F2ED] rounded-2xl border border-[#E8E4D9] space-y-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-bold text-[#4A453E] flex items-center gap-1.5">
+                    <KeyRound className="w-4 h-4 text-[#5A5A40]" />
+                    <span>현재 활성화된 프로젝트 키 (Project Key)</span>
+                  </span>
+                  <p className="text-[11px] text-[#8E8B82] mt-0.5">
+                    반별/강의별로 독립된 키(예: <code>2025_CLASS_A</code>, <code>EDU_ROOM_1</code>)를 지정할 수 있습니다.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-mono font-bold text-[#5A5A40] bg-white px-3 py-1.5 rounded-xl border border-[#E8E4D9] shadow-inner">
+                    {getProjectKey()}
+                  </span>
+                </div>
+              </div>
+
+              {/* Input form */}
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="relative flex-1">
+                  <input
+                    id="admin-project-key-input"
+                    type="text"
+                    placeholder="프로젝트 키 입력 (예: CLASS_A, EDU_2025)"
+                    value={projectKeyInput}
+                    onChange={(e) => setProjectKeyInput(e.target.value.toUpperCase())}
+                    className="w-full bg-white border border-[#E8E4D9] text-xs sm:text-sm rounded-xl pl-3.5 pr-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#5A5A40] font-mono font-bold text-[#4A453E]"
+                  />
+                </div>
+                <button
+                  id="admin-btn-apply-project-key"
+                  disabled={isCloudSyncing || !projectKeyInput.trim()}
+                  onClick={handleApplyProjectKey}
+                  className="px-5 py-2.5 bg-[#5A5A40] hover:bg-[#484833] text-white text-xs font-bold rounded-xl shadow-xs transition-colors shrink-0 disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  {isCloudSyncing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                  <span>{projectKeySaved ? '적용 완료!' : '프로젝트 키 적용 및 동기화'}</span>
+                </button>
+              </div>
+
+              {/* Quick Preset Buttons */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-[11px] font-semibold text-[#8E8B82] mr-1">빠른 키 선택:</span>
+                {['DEFAULT', 'CLASS_1', 'CLASS_2', 'EDU_WORKSHOP', 'MIND_2025'].map((keyName) => (
+                  <button
+                    key={keyName}
+                    type="button"
+                    onClick={() => {
+                      setProjectKeyInput(keyName);
+                    }}
+                    className={`px-2.5 py-1 text-xs font-mono rounded-lg border transition-colors ${
+                      projectKeyInput === keyName
+                        ? 'bg-[#5A5A40] text-white border-[#5A5A40]'
+                        : 'bg-white text-[#4A453E] border-[#E8E4D9] hover:bg-[#E8E4D9]'
+                    }`}
+                  >
+                    {keyName}
+                  </button>
+                ))}
+              </div>
+
+              {/* Sync Actions (Pull, Push, QR Share) */}
+              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#E8E4D9]">
+                <button
+                  id="admin-btn-force-pull"
+                  disabled={isCloudSyncing}
+                  onClick={handleForcePullServer}
+                  className="px-3.5 py-2 bg-white hover:bg-[#E8E4D9] text-[#4A453E] text-xs font-bold rounded-xl border border-[#E8E4D9] transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isCloudSyncing ? 'animate-spin' : ''}`} />
+                  <span>서버에서 최신 데이터 즉시 가져오기 (Pull)</span>
+                </button>
+
+                <button
+                  id="admin-btn-force-push"
+                  disabled={isCloudSyncing}
+                  onClick={handleForcePushServer}
+                  className="px-3.5 py-2 bg-white hover:bg-[#E8E4D9] text-[#4A453E] text-xs font-bold rounded-xl border border-[#E8E4D9] transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  <Cloud className="w-3.5 h-3.5 text-[#5A5A40]" />
+                  <span>현재 기기 데이터 서버에 전체 백업 (Push)</span>
+                </button>
+
+                {onOpenShareQR && (
+                  <button
+                    id="admin-btn-sync-share-qr"
+                    onClick={onOpenShareQR}
+                    className="px-3.5 py-2 bg-[#5A5A40]/10 hover:bg-[#5A5A40]/20 text-[#5A5A40] text-xs font-bold rounded-xl border border-[#5A5A40]/30 transition-colors flex items-center gap-1.5 ml-auto"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>이 프로젝트 키가 포함된 QR코드 열기</span>
+                  </button>
+                )}
+              </div>
+
+              {cloudSyncMsg && (
+                <div className="p-3 bg-white rounded-xl border border-[#5A5A40] text-xs font-semibold text-[#4A453E] animate-fade-in">
+                  {cloudSyncMsg}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* SECTION 2: Integration Setup Box (Google Sheets Webhook) */}
           <div className="bg-white rounded-[32px] p-6 sm:p-8 border border-[#E8E4D9] shadow-sm space-y-6">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E8E4D9]">
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-bold text-[#4A453E]">구글 스프레드시트 (Google Apps Script) 자동 연동</h3>
-                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                    Live Webhook
+                  <h3 className="text-lg font-bold text-[#4A453E]">구글 스프레드시트 (Google Apps Script) 영구 적재</h3>
+                  <span className="text-[10px] font-bold text-[#5A5A40] bg-[#F5F2ED] px-2.5 py-0.5 rounded-full border border-[#E8E4D9]">
+                    Spreadsheet Webhook
                   </span>
                 </div>
                 <p className="text-xs text-[#8E8B82] mt-1">

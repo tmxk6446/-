@@ -6,6 +6,7 @@ import { AfterForm } from './components/AfterForm';
 import { AdminDashboard } from './components/AdminDashboard';
 import { ProjectorModal } from './components/ProjectorModal';
 import { ShareQRModal } from './components/ShareQRModal';
+import { ProjectKeyModal } from './components/ProjectKeyModal';
 import {
   getActiveSessionId,
   getAppSettings,
@@ -14,6 +15,8 @@ import {
   getSessions,
   setActiveSessionId,
   addResponse,
+  syncWithServer,
+  getProjectKey,
 } from './utils/storage';
 import { AppSettings, CategoryId, EmotionCategory, ResponseRecord, Session } from './types';
 import { Lock, X, KeyRound, Sparkles } from 'lucide-react';
@@ -30,6 +33,7 @@ export default function App() {
   // UI Modals
   const [isProjectorOpen, setIsProjectorOpen] = useState(false);
   const [isShareQROpen, setIsShareQROpen] = useState(false);
+  const [isProjectKeyOpen, setIsProjectKeyOpen] = useState(false);
   const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
@@ -52,8 +56,17 @@ export default function App() {
 
   useEffect(() => {
     syncData();
+    // Initial server sync
+    syncWithServer().then(() => syncData()).catch(() => {});
+
+    // Periodic cloud sync every 6 seconds to keep all devices up-to-date
+    const interval = setInterval(() => {
+      syncWithServer().catch(() => {});
+    }, 6000);
+
     window.addEventListener('mind_attendance_update', syncData);
     return () => {
+      clearInterval(interval);
       window.removeEventListener('mind_attendance_update', syncData);
     };
   }, [syncData]);
@@ -162,6 +175,7 @@ export default function App() {
         onSelectSession={handleSelectSession}
         onOpenProjector={() => setIsProjectorOpen(true)}
         onOpenShareQR={() => setIsShareQROpen(true)}
+        onOpenProjectKey={() => setIsProjectKeyOpen(true)}
         isAdminUnlocked={isAdminUnlocked}
         onAdminClick={handleAdminToggle}
       />
@@ -266,6 +280,12 @@ export default function App() {
         isOpen={isShareQROpen}
         onClose={() => setIsShareQROpen(false)}
         sessionTitle={activeSession.title}
+      />
+
+      {/* Project Key & Cloud Sync Modal */}
+      <ProjectKeyModal
+        isOpen={isProjectKeyOpen}
+        onClose={() => setIsProjectKeyOpen(false)}
       />
 
       {/* Teacher PIN Unlock Modal */}

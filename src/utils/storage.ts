@@ -7,7 +7,154 @@ const STORAGE_KEYS = {
   RESPONSES: 'mind_attendance_responses_v1',
   SETTINGS: 'mind_attendance_settings_v1',
   ACTIVE_SESSION_ID: 'mind_attendance_active_session_v1',
+  PROJECT_KEY: 'mind_attendance_project_key_v1',
+  LAST_SYNC: 'mind_attendance_last_sync_v1',
 };
+
+// URL Query Param checker for ?project=...
+export function getProjectKeyFromUrl(): string | null {
+  try {
+    if (typeof window !== 'undefined' && window.location.search) {
+      const params = new URLSearchParams(window.location.search);
+      const proj = params.get('project') || params.get('p');
+      if (proj && proj.trim()) {
+        return proj.trim().toUpperCase();
+      }
+    }
+  } catch (e) {
+    // Ignore URL parse error
+  }
+  return null;
+}
+
+export function getProjectKey(): string {
+  try {
+    const urlKey = getProjectKeyFromUrl();
+    if (urlKey) {
+      localStorage.setItem(STORAGE_KEYS.PROJECT_KEY, urlKey);
+      return urlKey;
+    }
+    const stored = localStorage.getItem(STORAGE_KEYS.PROJECT_KEY);
+    if (stored && stored.trim()) {
+      return stored.trim().toUpperCase();
+    }
+    const settings = getAppSettings();
+    if (settings.projectKey && settings.projectKey.trim()) {
+      return settings.projectKey.trim().toUpperCase();
+    }
+    return 'DEFAULT';
+  } catch (e) {
+    return 'DEFAULT';
+  }
+}
+
+export function setProjectKey(newKey: string): void {
+  const sanitized = (newKey || 'DEFAULT').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
+  localStorage.setItem(STORAGE_KEYS.PROJECT_KEY, sanitized);
+  
+  const currentSettings = getAppSettings();
+  currentSettings.projectKey = sanitized;
+  saveAppSettings(currentSettings);
+
+  // Trigger sync with server immediately
+  syncWithServer(sanitized).catch(err => console.warn('Sync on key change failed:', err));
+  window.dispatchEvent(new CustomEvent('mind_attendance_update'));
+}
+
+// Multi-Device Server Sync Helpers
+export async function syncWithServer(targetKey?: string): Promise<{ success: boolean; updated: boolean; count: number }> {
+  const key = targetKey || getProjectKey();
+  try {
+    const res = await fetch(`/api/projects/${encodeURIComponent(key)}`);
+    if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+    const data = await res.json();
+
+    let hasChanges = false;
+
+    // Merge sessions if server has newer
+    if (Array.isArray(data.sessions) && data.sessions.length > 0) {
+      localStorage.setItem(STORAGE_KEYS.SESSIONS, JSON.stringify(data.sessions));
+      hasChanges = true;
+    }
+
+    // Merge categories if server has them
+    if (Array.isArray(data.categories) && data.categories.length > 0) {
+      localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(data.categories));
+      hasChanges = true;
+    }
+
+    // Merge responses
+    const localResponses = getResponses();
+    const serverResponses: ResponseRecord[] = data.responses || [];
+
+    const map = new Map<string, ResponseRecord>();
+    // Add local first
+    localResponses.forEach(r => map.set(r.id, r));
+    // Add server responses (server is authoritative)
+    serverResponses.forEach(r => map.set(r.id, r));
+
+    const merged = Array.from(map.values()).sort((a, b) => {
+      return (b.timestamp || '').localeCompare(a.timestamp || '');
+    });
+
+    if (merged.length !== localResponses.length || serverResponses.length > 0) {
+      localStorage.setItem(STORAGE_KEYS.RESPONSES, JSON.stringify(merged));
+      hasChanges = true;
+    }
+
+    // If server was empty and we have local data, push local data to server
+    if (!data.exists && (localResponses.length > 0 || getSessions().length > 0)) {
+      pushFullStateToServer(key).catch(e => console.warn('Initial push error:', e));
+    }
+
+    localStorage.setItem(STORAGE_KEYS.LAST_SYNC, String(Date.now()));
+    
+    if (hasChanges) {
+      window.dispatchEvent(new CustomEvent('mind_attendance_update'));
+    }
+
+    return { success: true, updated: hasChanges, count: merged.length };
+  } catch (err) {
+    console.warn('[Sync Server Offline / Local fallback active]:', err);
+    return { success: false, updated: false, count: getResponses().length };
+  }
+}
+
+export async function pushResponseToServer(record: ResponseRecord, targetKey?: string): Promise<boolean> {
+  const key = targetKey || getProjectKey();
+  try {
+    const res = await fetch(`/api/projects/${encodeURIComponent(key)}/responses`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('Failed to push response to server:', err);
+    return false;
+  }
+}
+
+export async function pushFullStateToServer(targetKey?: string): Promise<boolean> {
+  const key = targetKey || getProjectKey();
+  try {
+    const payload = {
+      sessions: getSessions(),
+      categories: getCategories(),
+      responses: getResponses(),
+      appSettings: getAppSettings(),
+    };
+    const res = await fetch(`/api/projects/${encodeURIComponent(key)}/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('Failed to push full state to server:', err);
+    return false;
+  }
+}
 
 // Sessions
 export function getSessions(): Session[] {
@@ -27,6 +174,7 @@ export function getSessions(): Session[] {
 export function saveSessions(sessions: Session[]): void {
   localStorage.setItem(STORAGE_KEYS.SESSIONS, JSON.stringify(sessions));
   window.dispatchEvent(new CustomEvent('mind_attendance_update'));
+  pushFullStateToServer().catch(e => console.warn('Background state push error:', e));
 }
 
 export function getActiveSessionId(): string {
@@ -107,7 +255,12 @@ export async function addResponse(record: Omit<ResponseRecord, 'id' | 'timestamp
   const updated = [fullRecord, ...existing];
   saveResponses(updated);
 
-  // If webhook is configured, attempt sending in background
+  // 1) Push to real-time Cloud Server Sync
+  pushResponseToServer(fullRecord).catch(err => {
+    console.warn('Real-time server sync push error (non-fatal):', err);
+  });
+
+  // 2) If webhook is configured, send to Google Apps Script
   const settings = getAppSettings();
   if (settings.googleSheetWebhookUrl) {
     sendToGoogleSheetWebhook(settings.googleSheetWebhookUrl, fullRecord).catch(err => {
@@ -139,6 +292,7 @@ export function getAppSettings(): AppSettings {
         teacherPin: '1234',
         organizationName: '마음 출석부 교육 센터',
         googleSheetWebhookUrl: DEFAULT_WEBHOOK_URL,
+        projectKey: 'DEFAULT',
       };
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(def));
       return def;
@@ -146,11 +300,13 @@ export function getAppSettings(): AppSettings {
     const parsed = JSON.parse(raw);
     if (!parsed.googleSheetWebhookUrl) {
       parsed.googleSheetWebhookUrl = DEFAULT_WEBHOOK_URL;
-      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(parsed));
+    }
+    if (!parsed.projectKey) {
+      parsed.projectKey = 'DEFAULT';
     }
     return parsed;
   } catch (e) {
-    return { teacherPin: '1234', organizationName: '마음 출석부 교육 센터', googleSheetWebhookUrl: DEFAULT_WEBHOOK_URL };
+    return { teacherPin: '1234', organizationName: '마음 출석부 교육 센터', googleSheetWebhookUrl: DEFAULT_WEBHOOK_URL, projectKey: 'DEFAULT' };
   }
 }
 

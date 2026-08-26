@@ -59,4 +59,5 @@ export interface AppSettings {
   googleSheetWebhookUrl?: string;
   teacherPin: string; // default "1234"
   organizationName?: string;
+  projectKey: string; // Cloud sync room key (e.g. "DEFAULT", "ROOM-2025")
 }

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="oliveGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6B6B4E" />
+      <stop offset="100%" stop-color="#4F4F37" />
+    </linearGradient>
+    <filter id="softShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#1F1E1B" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+
+  <!-- Squircle Rounded Base -->
+  <rect width="64" height="64" rx="18" fill="url(#oliveGrad)" />
+  
+  <!-- Subtle Inner Border -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="none" stroke="#FDFCF8" stroke-width="1.5" stroke-opacity="0.25" />
+
+  <!-- Heart Icon (Mind/Emotion) -->
+  <g filter="url(#softShadow)" transform="translate(32, 34)">
+    <path 
+      d="M0 13
+         C-14 3 -20 -8 -13 -16
+         C-7 -23 0 -15 0 -10
+         C0 -15 7 -23 13 -16
+         C20 -8 14 3 0 13 Z"
+      fill="#FDFCF8"
+    />
+    <!-- Inner warm accent dot -->
+    <circle cx="0" cy="-3" r="2.5" fill="#E8E4D9" opacity="0.9" />
+  </g>
+
+  <!-- Top Right Little Sparkle/Sun (Before & After Energy) -->
+  <path 
+    d="M48 10 L50 15 L55 17 L50 19 L48 24 L46 19 L41 17 L46 15 Z" 
+    fill="#FDFCF8" 
+    opacity="0.9" 
+  />
+  <circle cx="48" cy="17" r="1.2" fill="#5A5A40" />
+</svg>

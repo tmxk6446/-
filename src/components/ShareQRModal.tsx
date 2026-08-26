@@ -1,23 +1,36 @@
 import React, { useState } from 'react';
-import { X, Copy, Check, QrCode, Share2, Download, ExternalLink, Sparkles, Smartphone } from 'lucide-react';
-import { QRCodeDisplay } from './QRCodeDisplay';
+import { X, Copy, Check, QrCode, Share2, Download, ExternalLink, Sparkles, Smartphone, KeyRound } from 'lucide-react';
+import { getProjectKey } from '../utils/storage';
 
 interface ShareQRModalProps {
   isOpen: boolean;
   onClose: () => void;
   sessionTitle: string;
+  projectKey?: string;
 }
 
 export const ShareQRModal: React.FC<ShareQRModalProps> = ({
   isOpen,
   onClose,
   sessionTitle,
+  projectKey,
 }) => {
   const [copied, setCopied] = useState(false);
 
   if (!isOpen) return null;
 
-  const currentUrl = typeof window !== 'undefined' ? window.location.href : 'https://mind-attendance.app';
+  const currentProjectKey = projectKey || getProjectKey();
+
+  // Generate URL including project query param
+  const getShareUrl = () => {
+    if (typeof window === 'undefined') return 'https://mind-attendance.app';
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const url = new URL(base);
+    url.searchParams.set('project', currentProjectKey);
+    return url.toString();
+  };
+
+  const currentUrl = getShareUrl();
 
   const handleCopyLink = async () => {
     try {
@@ -98,9 +111,15 @@ export const ShareQRModal: React.FC<ShareQRModalProps> = ({
         <div className="p-6 space-y-6 overflow-y-auto max-h-[80vh]">
           {/* QR Code Presentation Box */}
           <div className="bg-white rounded-3xl p-6 border border-[#E8E4D9] shadow-sm flex flex-col items-center text-center">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5F2ED] text-[#5A5A40] text-xs font-semibold mb-4 border border-[#E8E4D9]">
-              <Smartphone className="w-3.5 h-3.5" />
-              <span>스마트폰 카메라로 즉시 스캔</span>
+            <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5F2ED] text-[#5A5A40] text-xs font-semibold border border-[#E8E4D9]">
+                <Smartphone className="w-3.5 h-3.5" />
+                <span>스마트폰 카메라로 즉시 스캔</span>
+              </div>
+              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#5A5A40]/10 text-[#5A5A40] text-xs font-bold font-mono border border-[#5A5A40]/20">
+                <KeyRound className="w-3 h-3" />
+                <span>키: {currentProjectKey}</span>
+              </div>
             </div>
 
             {/* QR display component */}
