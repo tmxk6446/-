@@ -1,0 +1,6 @@
+{
+  "name": "마음 출석부 (Before & After)",
+  "description": "수업 및 연수 시작 전후 감정 변화와 기대감·소감을 기록하고 실시간으로 분석하는 마음 출석부 웹앱",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
