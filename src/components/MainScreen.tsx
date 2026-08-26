@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Sparkles, SunMedium, MoonStar, ArrowRight, UserCheck, CheckCircle2, Search, UserPlus, Users, Calendar, AlertCircle, Heart } from 'lucide-react';
+import { Sparkles, SunMedium, MoonStar, ArrowRight, UserCheck, CheckCircle2, Search, UserPlus, Users, Calendar, AlertCircle, Heart, QrCode, Share2 } from 'lucide-react';
 import { ResponseRecord, Session } from '../types';
 
 interface MainScreenProps {
@@ -11,6 +11,7 @@ interface MainScreenProps {
   onStartBefore: () => void;
   onStartAfter: () => void;
   responses: ResponseRecord[];
+  onOpenShareQR?: () => void;
 }
 
 export const MainScreen: React.FC<MainScreenProps> = ({
@@ -22,6 +23,7 @@ export const MainScreen: React.FC<MainScreenProps> = ({
   onStartBefore,
   onStartAfter,
   responses,
+  onOpenShareQR,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [customNameInput, setCustomNameInput] = useState('');
@@ -106,6 +108,20 @@ export const MainScreen: React.FC<MainScreenProps> = ({
             <p className="text-[#8E8B82] text-sm sm:text-base leading-relaxed">
               수업 시작 전 솔직한 기대감과, 수업 후 나에게 남은 의미 있는 변화를 가볍게 기록해보세요.
             </p>
+
+            {/* Quick Share & QR Action Buttons */}
+            {onOpenShareQR && (
+              <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                <button
+                  id="btn-hero-share-qr"
+                  onClick={onOpenShareQR}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#5A5A40] hover:bg-[#484833] text-white text-xs font-bold rounded-full shadow-sm transition-all"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span>참여자 접속 링크 & QR코드 열기</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Quick Stats Pill */}

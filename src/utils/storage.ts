@@ -128,6 +128,8 @@ export function resetResponsesToSample(): void {
   window.dispatchEvent(new CustomEvent('mind_attendance_update'));
 }
 
+const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbzNIgW3wlnWRTwCEXmY3DRf1w56teFxGBW2Kfq7uXdySM9hu15w7IfDxNt-6ELnp1BGHw/exec';
+
 // App Settings
 export function getAppSettings(): AppSettings {
   try {
@@ -136,13 +138,19 @@ export function getAppSettings(): AppSettings {
       const def: AppSettings = {
         teacherPin: '1234',
         organizationName: '마음 출석부 교육 센터',
+        googleSheetWebhookUrl: DEFAULT_WEBHOOK_URL,
       };
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(def));
       return def;
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (!parsed.googleSheetWebhookUrl) {
+      parsed.googleSheetWebhookUrl = DEFAULT_WEBHOOK_URL;
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(parsed));
+    }
+    return parsed;
   } catch (e) {
-    return { teacherPin: '1234', organizationName: '마음 출석부 교육 센터' };
+    return { teacherPin: '1234', organizationName: '마음 출석부 교육 센터', googleSheetWebhookUrl: DEFAULT_WEBHOOK_URL };
   }
 }
 
@@ -162,11 +170,13 @@ export async function sendToGoogleSheetWebhook(webhookUrl: string, record: Respo
       studentName: record.studentName,
       stage: record.stage,
       categoryCode: record.categoryCode,
+      categoryId: record.categoryId,
       emotion: record.emotion,
-      comment: record.comment,
+      emotionEmoji: record.emotionEmoji || '✨',
+      comment: record.comment || '',
     };
 
-    const response = await fetch(webhookUrl, {
+    await fetch(webhookUrl, {
       method: 'POST',
       mode: 'no-cors', // standard for GAS web app endpoints
       headers: {
@@ -179,6 +189,22 @@ export async function sendToGoogleSheetWebhook(webhookUrl: string, record: Respo
   } catch (error) {
     console.error('Google Sheet Webhook Post Failed:', error);
     return { success: false, message: String(error) };
+  }
+}
+
+// Batch sync all records to webhook
+export async function syncAllResponsesToWebhook(webhookUrl: string, records: ResponseRecord[]): Promise<{ success: boolean; count: number; error?: string }> {
+  try {
+    let sentCount = 0;
+    for (const record of records) {
+      await sendToGoogleSheetWebhook(webhookUrl, record);
+      sentCount++;
+      // Brief stagger to prevent hammering
+      await new Promise((r) => setTimeout(r, 80));
+    }
+    return { success: true, count: sentCount };
+  } catch (err) {
+    return { success: false, count: 0, error: String(err) };
   }
 }
 

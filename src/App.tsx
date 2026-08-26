@@ -5,6 +5,7 @@ import { BeforeForm } from './components/BeforeForm';
 import { AfterForm } from './components/AfterForm';
 import { AdminDashboard } from './components/AdminDashboard';
 import { ProjectorModal } from './components/ProjectorModal';
+import { ShareQRModal } from './components/ShareQRModal';
 import {
   getActiveSessionId,
   getAppSettings,
@@ -28,6 +29,7 @@ export default function App() {
 
   // UI Modals
   const [isProjectorOpen, setIsProjectorOpen] = useState(false);
+  const [isShareQROpen, setIsShareQROpen] = useState(false);
   const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
@@ -159,6 +161,7 @@ export default function App() {
         activeSessionId={activeSessionIdState}
         onSelectSession={handleSelectSession}
         onOpenProjector={() => setIsProjectorOpen(true)}
+        onOpenShareQR={() => setIsShareQROpen(true)}
         isAdminUnlocked={isAdminUnlocked}
         onAdminClick={handleAdminToggle}
       />
@@ -175,6 +178,7 @@ export default function App() {
             onStartBefore={() => setCurrentView('before')}
             onStartAfter={() => setCurrentView('after')}
             responses={responses}
+            onOpenShareQR={() => setIsShareQROpen(true)}
           />
         )}
 
@@ -215,6 +219,7 @@ export default function App() {
             onUpdateSessions={(newSessions) => setSessions(newSessions)}
             appSettings={appSettings}
             onUpdateAppSettings={(newSettings) => setAppSettings(newSettings)}
+            onOpenShareQR={() => setIsShareQROpen(true)}
           />
         )}
       </main>
@@ -254,6 +259,13 @@ export default function App() {
         session={activeSession}
         categories={categories}
         responses={responses}
+      />
+
+      {/* Share & QR Code Modal */}
+      <ShareQRModal
+        isOpen={isShareQROpen}
+        onClose={() => setIsShareQROpen(false)}
+        sessionTitle={activeSession.title}
       />
 
       {/* Teacher PIN Unlock Modal */}

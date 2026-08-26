@@ -21,6 +21,8 @@ import {
   Zap,
   ArrowRight,
   Heart,
+  QrCode,
+  Share2,
 } from 'lucide-react';
 import { AppSettings, CategoryId, EmotionCategory, EmotionItem, ResponseRecord, Session } from '../types';
 import {
@@ -33,6 +35,8 @@ import {
   saveAppSettings,
   clearAllResponses,
   resetResponsesToSample,
+  syncAllResponsesToWebhook,
+  sendToGoogleSheetWebhook,
 } from '../utils/storage';
 
 interface AdminDashboardProps {
@@ -46,6 +50,7 @@ interface AdminDashboardProps {
   onUpdateSessions: (sessions: Session[]) => void;
   appSettings: AppSettings;
   onUpdateAppSettings: (settings: AppSettings) => void;
+  onOpenShareQR?: () => void;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -58,6 +63,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdateSessions,
   appSettings,
   onUpdateAppSettings,
+  onOpenShareQR,
 }) => {
   const [activeTab, setActiveTab] = useState<'analytics' | 'roster' | 'emotions' | 'table' | 'sheets'>('analytics');
 
@@ -89,6 +95,70 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Webhook settings
   const [webhookInput, setWebhookInput] = useState(appSettings.googleSheetWebhookUrl || '');
   const [webhookSaved, setWebhookSaved] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
+
+  const handleSyncAllToSheets = async () => {
+    if (!webhookInput.trim()) {
+      alert('먼저 구글 앱스 스크립트 웹 앱 URL을 입력해 주세요.');
+      return;
+    }
+    if (responses.length === 0) {
+      alert('전송할 응답 데이터가 없습니다.');
+      return;
+    }
+    setIsSyncing(true);
+    setSyncStatus('구글 시트로 데이터를 전송하고 있습니다...');
+    try {
+      const result = await syncAllResponsesToWebhook(webhookInput.trim(), responses);
+      if (result.success) {
+        setSyncStatus(`✅ 총 ${result.count}건의 응답 기록이 구글 시트에 전송되었습니다.`);
+      } else {
+        setSyncStatus(`❌ 전송 중 오류 발생: ${result.error || '확인 필요'}`);
+      }
+    } catch (err) {
+      setSyncStatus(`❌ 전송 실패: ${String(err)}`);
+    } finally {
+      setIsSyncing(false);
+      setTimeout(() => setSyncStatus(null), 5000);
+    }
+  };
+
+  const handleTestWebhook = async () => {
+    if (!webhookInput.trim()) {
+      alert('먼저 웹 앱 URL을 입력해 주세요.');
+      return;
+    }
+    setIsSyncing(true);
+    setSyncStatus('테스트 데이터를 구글 시트로 전송 중...');
+    try {
+      const testRecord: ResponseRecord = {
+        id: `test_${Date.now()}`,
+        sessionId: activeSessionId,
+        sessionTitle: currentSession?.title || '테스트 수업',
+        studentName: '연동 테스트',
+        stage: '전',
+        categoryId: 'positive',
+        categoryCode: 'A',
+        emotion: '설레는',
+        emotionEmoji: '✨',
+        comment: '구글 시트 실시간 연동 테스트 성공!',
+        timestamp: new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }),
+        date: new Date().toISOString().split('T')[0],
+      };
+      const res = await sendToGoogleSheetWebhook(webhookInput.trim(), testRecord);
+      if (res.success) {
+        setSyncStatus('✅ 구글 시트 연동 테스트 완료! 스프레드시트의 Raw Data 시트를 확인해 보세요.');
+      } else {
+        setSyncStatus(`❌ 테스트 전송 실패: ${res.message}`);
+      }
+    } catch (err) {
+      setSyncStatus(`❌ 테스트 실패: ${String(err)}`);
+    } finally {
+      setIsSyncing(false);
+      setTimeout(() => setSyncStatus(null), 5000);
+    }
+  };
 
   // Filtered session responses
   const sessionResponses = useMemo(() => {
@@ -335,21 +405,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
 
-        {/* Current Active Session Selector */}
-        <div className="flex items-center gap-2 bg-[#F5F2ED] p-2 rounded-2xl border border-[#E8E4D9]">
-          <BookOpen className="w-4 h-4 text-[#5A5A40] ml-1 shrink-0" />
-          <select
-            id="admin-active-session-select"
-            value={activeSessionId}
-            onChange={(e) => onSelectSession(e.target.value)}
-            className="bg-transparent text-xs sm:text-sm font-bold text-[#4A453E] focus:outline-none cursor-pointer max-w-[220px] truncate"
-          >
-            {sessions.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title} ({s.students?.length || 0}명)
-              </option>
-            ))}
-          </select>
+        {/* Right Session selector & Share QR button */}
+        <div className="flex items-center gap-2">
+          {onOpenShareQR && (
+            <button
+              id="admin-btn-share-qr"
+              onClick={onOpenShareQR}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-[#5A5A40] hover:bg-[#484833] text-white text-xs font-bold rounded-2xl shadow-sm transition-all shrink-0"
+              title="연수생/학생 접속 링크 복사 및 QR코드 열기"
+            >
+              <QrCode className="w-4 h-4" />
+              <span>접속링크 & QR코드</span>
+            </button>
+          )}
+
+          {/* Current Active Session Selector */}
+          <div className="flex items-center gap-2 bg-[#F5F2ED] p-2 rounded-2xl border border-[#E8E4D9]">
+            <BookOpen className="w-4 h-4 text-[#5A5A40] ml-1 shrink-0" />
+            <select
+              id="admin-active-session-select"
+              value={activeSessionId}
+              onChange={(e) => onSelectSession(e.target.value)}
+              className="bg-transparent text-xs sm:text-sm font-bold text-[#4A453E] focus:outline-none cursor-pointer max-w-[180px] sm:max-w-[220px] truncate"
+            >
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title} ({s.students?.length || 0}명)
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
@@ -1341,9 +1426,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {/* Webhook URL Input Form */}
             <div className="p-5 bg-[#F5F2ED] rounded-2xl border border-[#E8E4D9] space-y-3">
-              <label className="block text-xs font-bold text-[#4A453E]">
-                구글 앱스 스크립트 웹 앱 URL (Webhook URL)
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-[#4A453E]">
+                  구글 앱스 스크립트 웹 앱 URL (Webhook URL)
+                </label>
+                {webhookInput && (
+                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-200">
+                    연동 URL 등록됨
+                  </span>
+                )}
+              </div>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   id="webhook-url-input"
@@ -1361,8 +1453,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   {webhookSaved ? '저장 완료!' : '연동 URL 저장'}
                 </button>
               </div>
+
+              {/* Action buttons: Test & Bulk Sync */}
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E8E4D9]">
+                <button
+                  id="btn-test-webhook"
+                  disabled={isSyncing}
+                  onClick={handleTestWebhook}
+                  className="px-3.5 py-2 bg-white hover:bg-[#E8E4D9] text-[#4A453E] text-xs font-bold rounded-xl border border-[#E8E4D9] transition-colors disabled:opacity-50"
+                >
+                  🧪 1건 테스트 데이터 전송
+                </button>
+                <button
+                  id="btn-sync-all-webhook"
+                  disabled={isSyncing || responses.length === 0}
+                  onClick={handleSyncAllToSheets}
+                  className="px-4 py-2 bg-[#5A5A40] hover:bg-[#484833] text-white text-xs font-bold rounded-xl shadow-xs transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>현재 저장된 {responses.length}개 전체 응답 구글 시트로 동기화</span>
+                </button>
+              </div>
+
+              {syncStatus && (
+                <div className="p-3 bg-white rounded-xl border border-[#5A5A40] text-xs font-semibold text-[#4A453E] animate-fade-in">
+                  {syncStatus}
+                </div>
+              )}
+
               <p className="text-[11px] text-[#8E8B82]">
-                💡 URL을 등록하면 참여자가 [수업 전] 또는 [수업 후] 기록을 제출할 때마다 구글 시트로 백그라운드 자동 전송됩니다.
+                💡 URL이 등록되면 참여자가 [수업 전] 또는 [수업 후] 기록을 제출할 때마다 구글 시트의 <strong>Raw Data</strong> 시트로 실시간 자동 전송됩니다.
               </p>
             </div>
 

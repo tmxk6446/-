@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, LayoutDashboard, Presentation, GraduationCap, ChevronDown } from 'lucide-react';
+import { Heart, LayoutDashboard, Presentation, QrCode, ChevronDown } from 'lucide-react';
 import { Session } from '../types';
 
 interface NavbarProps {
@@ -9,6 +9,7 @@ interface NavbarProps {
   activeSessionId: string;
   onSelectSession: (id: string) => void;
   onOpenProjector: () => void;
+  onOpenShareQR: () => void;
   isAdminUnlocked: boolean;
   onAdminClick: () => void;
 }
@@ -20,6 +21,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeSessionId,
   onSelectSession,
   onOpenProjector,
+  onOpenShareQR,
   isAdminUnlocked,
   onAdminClick,
 }) => {
@@ -70,7 +72,18 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Right Navigation & Tools */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* Share Link & QR Code Button */}
+          <button
+            id="nav-share-qr-btn"
+            onClick={onOpenShareQR}
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#5A5A40] bg-[#F5F2ED] hover:bg-[#E8E4D9] rounded-xl transition-colors border border-[#E8E4D9]"
+            title="학생/연수생 접속 링크 복사 및 QR코드 생성"
+          >
+            <QrCode className="w-4 h-4 text-[#5A5A40]" />
+            <span className="hidden sm:inline">접속링크 & QR</span>
+          </button>
+
           {/* Projector / Large Screen Button */}
           <button
             id="nav-projector-btn"
@@ -86,7 +99,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             id="nav-admin-toggle-btn"
             onClick={onAdminClick}
-            className={`flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl transition-all border ${
+            className={`flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-bold rounded-xl transition-all border ${
               currentView === 'admin'
                 ? 'bg-[#5A5A40] text-white border-[#5A5A40] shadow-sm'
                 : 'bg-white hover:bg-[#F5F2ED] text-[#4A453E] border-[#E8E4D9]'
